@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>极简电网：点亮全城</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-color: #1e1e1e;
+            --text-color: #ffffff;
+            --accent-green: #4caf50;
+            --accent-red: #f44336;
+            --accent-yellow: #ffeb3b;
+            --accent-blue: #2196f3;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            user-select: none;
+        }
+
+        h1 { margin: 5px 0 15px; font-size: 24px; color: var(--accent-blue); }
+
+        .game-container {
+            width: 100%;
+            max-width: 600px;
+            background: var(--panel-color);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .money { font-size: 22px; font-weight: bold; color: var(--accent-yellow); }
+        .weather-badge {
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            background: rgba(255,255,255,0.1);
+        }
+
+        .gauge-container {
+            text-align: center;
+            margin: 20px 0;
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 8px;
+        }
+        .gauge-label { font-size: 14px; color: #aaa; margin-bottom: 5px; }
+        .gauge-track {
+            height: 12px;
+            background: linear-gradient(to right,
+                var(--accent-red) 0%, var(--accent-red) 35%,
+                var(--accent-green) 35%, var(--accent-green) 65%,
+                var(--accent-yellow) 65%, var(--accent-yellow) 100%);
+            border-radius: 6px;
+            position: relative;
+            overflow: visible;
+        }
+        .pointer {
+            width: 6px;
+            height: 24px;
+            background-color: #fff;
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            transition: left 0.3s ease;
+            box-shadow: 0 0 8px rgba(255,255,255,0.8);
+            border-radius: 3px;
+            z-index: 1;
+        }
+        .status-text { font-size: 14px; margin-top: 8px; font-weight: bold; }
+
+        .stage {
+            height: 140px;
+            border-radius: 8px;
+            position: relative;
+            margin-bottom: 20px;
+            overflow: hidden;
+            transition: filter 0.5s ease, background 0.8s ease;
+        }
+        .stage.weather-sunny { background: linear-gradient(to bottom, #1a2a6c, #b21f1f, #fdbb2d); }
+        .stage.weather-rainy { background: linear-gradient(to bottom, #1a237e, #283593, #3949ab); }
+        .stage.weather-windy { background: linear-gradient(to bottom, #006064, #00838f, #00acc1); }
+        .stage.dark { filter: brightness(0.25); }
+        .stage.overheat { filter: saturate(1.8) brightness(1.2); }
+
+        .stage.weather-rainy::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(100deg,
+                transparent 0, transparent 6px,
+                rgba(174,194,224,0.2) 6px, rgba(174,194,224,0.2) 7px);
+            animation: rain 0.4s linear infinite;
+            pointer-events: none;
+        }
+        @keyframes rain {
+            from { transform: translateY(-20px); }
+            to { transform: translateY(20px); }
+        }
+
+        .stage.weather-windy::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(0deg,
+                transparent 0, transparent 12px,
+                rgba(255,255,255,0.12) 12px, rgba(255,255,255,0.12) 14px);
+            animation: wind 0.8s linear infinite;
+            pointer-events: none;
+        }
+        @keyframes wind {
+            from { background-position: 0 0; }
+            to { background-position: 50px 0; }
+        }
+
+        .stage.weather-sunny::before {
+            content: '';
+            position: absolute;
+            top: 10px; right: 20px;
+            width: 50px; height: 50px;
+            background: radial-gradient(circle, rgba(255,235,59,0.5), transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .weather-indicator {
+            position: absolute;
+            top: 8px; left: 15px;
+            font-size: 28px;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+            z-index: 2;
+        }
+
+        .city-silhouette {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 60px;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 20" preserveAspectRatio="none"><path d="M0,20 L0,12 L4,12 L4,6 L8,6 L8,14 L14,14 L14,3 L18,3 L18,10 L22,10 L22,16 L28,16 L28,8 L34,8 L34,13 L40,13 L40,5 L46,5 L46,11 L52,11 L52,7 L58,7 L58,15 L64,15 L64,9 L70,9 L70,4 L76,4 L76,12 L82,12 L82,7 L88,7 L88,14 L94,14 L94,10 L100,10 L100,20 Z" fill="%23000"/></svg>');
+            background-size: 100% 100%;
+            opacity: 0.8;
+        }
+        .grid-assets {
+            position: absolute;
+            bottom: 5px;
+            left: 10px;
+            display: flex;
+            gap: 5px;
+            font-size: 20px;
+            flex-wrap: wrap;
+            max-width: 80%;
+            z-index: 2;
+        }
+        .grid-assets span { animation: pop-in 0.3s ease; }
+        @keyframes pop-in {
+            from { transform: scale(0); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #333;
+            color: #fff;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.2s, transform 0.1s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        button:hover { background: #444; }
+        button:active { transform: scale(0.97); }
+        button:disabled { opacity: 0.4; cursor: not-allowed; }
+        button .cost { font-size: 12px; color: var(--accent-yellow); margin-top: 2px; }
+        .btn-ai { grid-column: span 2; background: #3f51b5; }
+        .btn-ai:hover { background: #4c5fd7; }
+
+        .dashboard {
+            background: #252525;
+            border-radius: 8px;
+            padding: 15px;
+            font-size: 13px;
+            border-left: 4px solid var(--accent-blue);
+            margin-bottom: 15px;
+        }
+        .dashboard-title { font-weight: bold; margin-bottom: 10px; color: var(--accent-blue); }
+        .data-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            color: #ccc;
+        }
+        .data-row span:last-child { font-family: monospace; color: #fff; }
+
+        .instructions {
+            background: #1a1a1a;
+            border-radius: 8px;
+            padding: 12px 15px;
+            font-size: 13px;
+            color: #999;
+            border-left: 4px solid #555;
+        }
+        .instructions summary { font-weight: bold; cursor: pointer; color: #aaa; }
+        .instructions ul { margin: 8px 0 0 0; padding-left: 20px; }
+        .instructions li { margin-bottom: 4px; line-height: 1.5; }
+
+        .toast {
+            position: absolute;
+            top: 10px; left: 50%;
+            transform: translateX(-50%) translateY(-60px);
+            background: rgba(0,0,0,0.85);
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 10;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            border-radius: 12px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+        }
+        .overlay.show { display: flex; }
+        .overlay-content { text-align: center; padding: 30px; }
+        .overlay-content div:first-child { font-size: 32px; font-weight: bold; margin-bottom: 10px; }
+        .overlay-content div:nth-child(2) { font-size: 16px; color: #ccc; margin-bottom: 20px; }
+        .overlay.win .overlay-content div:first-child { color: var(--accent-green); }
+        .overlay:not(.win) .overlay-content div:first-child { color: var(--accent-red); }
+        .overlay button {
+            display: inline-flex;
+            background: var(--accent-blue);
+            padding: 12px 30px;
+            font-size: 16px;
+        }
+        .overlay button:hover { background: #1976d2; }
+    </style>
+</head>
+<body>
+
+    <h1>⚡ 极简电网：点亮全城</h1>
+
+    <div class="game-container">
+        <div class="top-bar">
+            <div class="money">💰 $<span id="lbl-money">120</span></div>
+            <div class="weather-badge" id="lbl-weather" style="color: var(--accent-yellow);">☀️ 晴天</div>
+        </div>
+
+        <div class="gauge-container">
+            <div class="gauge-label">电网实时供需平衡指针 (目标: 居中绿色区)</div>
+            <div class="gauge-track">
+                <div class="pointer" id="grid-pointer"></div>
+            </div>
+            <div class="status-text" id="lbl-status" style="color: var(--accent-green);">● 全城供电完美</div>
+        </div>
+
+        <div class="stage weather-sunny" id="game-stage">
+            <div class="weather-indicator" id="weather-indicator">☀️</div>
+            <div class="city-silhouette"></div>
+            <div class="grid-assets" id="asset-icons"></div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+
+        <div class="actions">
+            <button id="btn-solar" onclick="buyAsset('solar')">☀️ 种光伏板 <span class="cost">$<span id="cost-solar">20</span></span></button>
+            <button id="btn-wind" onclick="buyAsset('wind')">💨 种风电机 <span class="cost">$<span id="cost-wind">50</span></span></button>
+            <button id="btn-battery" onclick="buyAsset('battery')">🔋 买大电池 <span class="cost">$<span id="cost-battery">80</span></span></button>
+            <button id="btn-city" onclick="expandCity()">🏢 扩建城市 <span class="cost">$<span id="cost-city">40</span></span></button>
+            <button id="btn-ai" class="btn-ai" onclick="upgradeAI()">🤖 启动"驭电"大模型 <span class="cost">$<span id="cost-ai">300</span></span></button>
+        </div>
+
+        <div class="dashboard">
+            <div class="dashboard-title">⚙️ 后台物理与经济数值监视器</div>
+            <div class="data-row"><span>城市基础负荷:</span> <span id="val-load">10 MW</span></div>
+            <div class="data-row"><span>全网实时发电:</span> <span id="val-gen">0 MW</span></div>
+            <div class="data-row"><span>电池储能:</span> <span id="val-bat">0 / 0 MWh</span></div>
+            <div class="data-row"><span>光伏发电倍率:</span> <span id="val-solar-mult">150%</span></div>
+            <div class="data-row"><span>风机发电倍率:</span> <span id="val-wind-mult">100%</span></div>
+            <div class="data-row"><span>大模型状态:</span> <span id="val-ai">🔴 未解锁</span></div>
+        </div>
+
+        <details class="instructions">
+            <summary>📖 游戏说明</summary>
+            <ul>
+                <li>目标：将城市扩建至 5 级，同时保持电网供需平衡</li>
+                <li>购买光伏板（☀️）和风电机（💨）来发电，电池（🔋）储存多余电力</li>
+                <li>晴天光伏发电 ×1.5，暴雨光伏仅 ×0.1，大风风机发电 ×2.0</li>
+                <li>电网平衡（绿色区）时赚取电费，失衡会扣钱</li>
+                <li>攒够 $300 可解锁 AI"驭电"大模型，自动优化电网调度</li>
+                <li>城市破产（资金归零超过 10 秒）则游戏结束</li>
+            </ul>
+        </details>
+
+        <div class="overlay" id="overlay">
+            <div class="overlay-content">
+                <div id="overlay-title"></div>
+                <div id="overlay-msg"></div>
+                <button onclick="restartGame()">🔄 重新开始</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let state = {
+            money: 120,
+            weather: 'sunny',
+            solarCount: 0,
+            windCount: 0,
+            batteryCount: 0,
+            cityLevel: 1,
+            hasAI: false,
+            gameOver: false,
+            gameWon: false,
+            bankruptTicks: 0,
+            costs: { solar: 20, wind: 50, battery: 80, city: 40, ai: 300 },
+            baseSolarGen: 5,
+            baseWindGen: 4,
+            baseBatCap: 15,
+            currentBatStored: 0,
+            baseCityLoad: 10,
+            totalGen: 0,
+            totalLoad: 10,
+            balance: 50,
+            solarMult: 1.5,
+            windMult: 1.0
+        };
+
+        const weathers = {
+            sunny: { name: '☀️ 晴天', emoji: '☀️', color: '#ffeb3b', solarMult: 1.5, windMult: 1.0, next: ['sunny', 'rainy', 'windy'] },
+            rainy: { name: '🌧️ 暴雨', emoji: '🌧️', color: '#2196f3', solarMult: 0.1, windMult: 1.0, next: ['sunny', 'rainy'] },
+            windy: { name: '💨 大风', emoji: '💨', color: '#00bcd4', solarMult: 1.0, windMult: 2.0, next: ['sunny', 'windy'] }
+        };
+
+        // --- 游戏主循环 (每1秒) ---
+        setInterval(() => {
+            if (state.gameOver || state.gameWon) return;
+            calculatePhysics();
+            runAIModule();
+            applyEconomics();
+            checkGameEnd();
+            updateUI();
+        }, 1000);
+
+        // --- 天气变换循环 (每12秒) ---
+        setInterval(() => {
+            if (state.gameOver || state.gameWon) return;
+            const cfg = weathers[state.weather];
+            state.weather = cfg.next[Math.floor(Math.random() * cfg.next.length)];
+            const w = weathers[state.weather];
+            state.solarMult = w.solarMult;
+            state.windMult = w.windMult;
+            showToast('天气变化：' + w.name);
+        }, 12000);
+
+        // --- 核心物理引擎 ---
+        function calculatePhysics() {
+            let solarGen = state.solarCount * state.baseSolarGen * state.solarMult;
+            let windGen = state.windCount * state.baseWindGen * state.windMult;
+            state.totalGen = solarGen + windGen;
+            state.totalLoad = state.cityLevel * state.baseCityLoad;
+
+            let maxBatCap = state.batteryCount * state.baseBatCap;
+            let netPower = state.totalGen - state.totalLoad;
+
+            if (netPower > 0 && state.currentBatStored < maxBatCap) {
+                state.currentBatStored = Math.min(maxBatCap, state.currentBatStored + netPower);
+                netPower = 0;
+            } else if (netPower < 0 && state.currentBatStored > 0) {
+                let discharge = Math.min(Math.abs(netPower), state.currentBatStored);
+                state.currentBatStored -= discharge;
+                netPower += discharge;
+            }
+
+            if (netPower === 0) {
+                state.balance = 50;
+            } else if (netPower > 0) {
+                state.balance = 50 + Math.min(50, (netPower / state.totalLoad) * 50);
+            } else {
+                state.balance = 50 - Math.min(50, (Math.abs(netPower) / state.totalLoad) * 50);
+            }
+        }
+
+        // --- AI 大模型控制 ---
+        function runAIModule() {
+            if (!state.hasAI) return;
+            state.balance = 50 + (state.balance - 50) * 0.2;
+        }
+
+        // --- 经济结算 ---
+        function applyEconomics() {
+            if (state.balance >= 35 && state.balance <= 65) {
+                state.money += state.cityLevel * 5;
+            } else if (state.balance < 35) {
+                state.money = Math.max(0, state.money - 2);
+            } else {
+                state.money += Math.floor(state.cityLevel * 2);
+            }
+        }
+
+        // --- 胜负判定 ---
+        function checkGameEnd() {
+            if (state.cityLevel >= 5 && !state.gameWon) {
+                state.gameWon = true;
+                showOverlay('🏆 胜利！', '你成功将城市扩建至 5 级并维持了电网运转！', true);
+            }
+            if (state.money === 0) {
+                state.bankruptTicks++;
+                if (state.bankruptTicks >= 10 && !state.gameOver) {
+                    state.gameOver = true;
+                    showOverlay('💸 游戏结束', '城市已破产，电网彻底崩溃。', false);
+                }
+            } else {
+                state.bankruptTicks = 0;
+            }
+        }
+
+        // --- 玩家操作 ---
+        function buyAsset(type) {
+            if (state.gameOver || state.gameWon) return;
+            if (state.money < state.costs[type]) return;
+            state.money -= state.costs[type];
+            if (type === 'solar')   { state.solarCount++;   createAssetIcon('☀️'); }
+            if (type === 'wind')    { state.windCount++;    createAssetIcon('💨'); }
+            if (type === 'battery') { state.batteryCount++; createAssetIcon('🔋'); }
+            state.costs[type] = Math.floor(state.costs[type] * 1.2);
+            updateUI();
+        }
+
+        function expandCity() {
+            if (state.gameOver || state.gameWon) return;
+            if (state.money < state.costs.city) return;
+            state.money -= state.costs.city;
+            state.cityLevel++;
+            state.costs.city = Math.floor(state.costs.city * 1.3);
+            showToast('🏢 城市扩建至 ' + state.cityLevel + ' 级！用电需求增加');
+            updateUI();
+        }
+
+        function upgradeAI() {
+            if (state.gameOver || state.gameWon) return;
+            if (state.money < state.costs.ai || state.hasAI) return;
+            state.money -= state.costs.ai;
+            state.hasAI = true;
+            showToast('🤖 "驭电"大模型已上线！电网自动调度中');
+            updateUI();
+        }
+
+        // --- UI 渲染 ---
+        function updateUI() {
+            document.getElementById('lbl-money').innerText = state.money;
+
+            const w = weathers[state.weather];
+            const wLbl = document.getElementById('lbl-weather');
+            wLbl.innerText = w.name;
+            wLbl.style.color = w.color;
+
+            document.getElementById('weather-indicator').innerText = w.emoji;
+
+            const pointer = document.getElementById('grid-pointer');
+            pointer.style.left = state.balance + '%';
+
+            const statusLbl = document.getElementById('lbl-status');
+            const stage = document.getElementById('game-stage');
+            stage.className = 'stage weather-' + state.weather;
+
+            if (state.balance >= 35 && state.balance <= 65) {
+                statusLbl.innerText = '● 全城供电完美 (持续赚取高额电费)';
+                statusLbl.style.color = 'var(--accent-green)';
+            } else if (state.balance < 35) {
+                statusLbl.innerText = '⚠️ 严重缺电！城市局部陷入大停电';
+                statusLbl.style.color = 'var(--accent-red)';
+                stage.classList.add('dark');
+            } else {
+                statusLbl.innerText = '⚡ 电力过剩！电网过热引发电力损耗';
+                statusLbl.style.color = 'var(--accent-yellow)';
+                stage.classList.add('overheat');
+            }
+
+            updateBtn('btn-solar', 'cost-solar', state.costs.solar, state.money);
+            updateBtn('btn-wind', 'cost-wind', state.costs.wind, state.money);
+            updateBtn('btn-battery', 'cost-battery', state.costs.battery, state.money);
+            updateBtn('btn-city', 'cost-city', state.costs.city, state.money);
+
+            const aiBtn = document.getElementById('btn-ai');
+            if (state.hasAI) {
+                aiBtn.innerHTML = '🤖 大模型"驭电"已启动 ➔ 实时全自动调度中';
+                aiBtn.disabled = true;
+                aiBtn.style.background = '#2e7d32';
+            } else {
+                document.getElementById('cost-ai').innerText = state.costs.ai;
+                aiBtn.disabled = state.money < state.costs.ai;
+            }
+
+            document.getElementById('val-load').innerText =
+                state.totalLoad + ' MW (城市等级: ' + state.cityLevel + ')';
+            document.getElementById('val-gen').innerText =
+                Math.round(state.totalGen) + ' MW (光伏:' + state.solarCount + ' 风机:' + state.windCount + ')';
+            document.getElementById('val-bat').innerText =
+                Math.round(state.currentBatStored) + ' / ' + (state.batteryCount * state.baseBatCap) + ' MWh';
+            document.getElementById('val-solar-mult').innerText = Math.round(state.solarMult * 100) + '%';
+            document.getElementById('val-wind-mult').innerText = Math.round(state.windMult * 100) + '%';
+            document.getElementById('val-ai').innerText =
+                state.hasAI ? '🟢 已上线 (自动优化调度)' : '🔴 未解锁 (面临失衡风险)';
+        }
+
+        function updateBtn(btnId, costId, costVal, currentMoney) {
+            document.getElementById(costId).innerText = costVal;
+            document.getElementById(btnId).disabled = currentMoney < costVal;
+        }
+
+        function createAssetIcon(emoji) {
+            const container = document.getElementById('asset-icons');
+            const span = document.createElement('span');
+            span.innerText = emoji;
+            container.appendChild(span);
+        }
+
+        // --- Toast 提示 ---
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.add('show');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        // --- 胜负遮罩 ---
+        function showOverlay(title, msg, isWin) {
+            const overlay = document.getElementById('overlay');
+            document.getElementById('overlay-title').innerText = title;
+            document.getElementById('overlay-msg').innerText = msg;
+            overlay.classList.add('show');
+            overlay.classList.toggle('win', isWin);
+            document.querySelectorAll('.actions button').forEach(btn => btn.disabled = true);
+        }
+
+        // --- 重新开始 ---
+        function restartGame() {
+            state.money = 120;
+            state.weather = 'sunny';
+            state.solarCount = 0;
+            state.windCount = 0;
+            state.batteryCount = 0;
+            state.cityLevel = 1;
+            state.hasAI = false;
+            state.gameOver = false;
+            state.gameWon = false;
+            state.bankruptTicks = 0;
+            state.costs = { solar: 20, wind: 50, battery: 80, city: 40, ai: 300 };
+            state.currentBatStored = 0;
+            state.totalGen = 0;
+            state.totalLoad = 10;
+            state.balance = 50;
+            state.solarMult = 1.5;
+            state.windMult = 1.0;
+            document.getElementById('asset-icons').innerHTML = '';
+            document.getElementById('overlay').classList.remove('show');
+            const aiBtn = document.getElementById('btn-ai');
+            aiBtn.innerHTML = '🤖 启动"驭电"大模型 <span class="cost">$<span id="cost-ai">300</span></span>';
+            aiBtn.style.background = '';
+            updateUI();
+        }
+
+        // --- 初始化 ---
+        updateUI();
+        setTimeout(() => showToast('提示：先购买风机和光伏板来开始发电！'), 500);
+    </script>
+</body>
+</html>
